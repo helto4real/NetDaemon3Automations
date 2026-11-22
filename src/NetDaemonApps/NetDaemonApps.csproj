@@ -24,6 +24,7 @@
 
     <ItemGroup>
         <Compile Remove="tests\**" />
+        <InternalsVisibleTo Include="NetDaemonApps.Tests" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="NetDaemon.AppModel" />
@@ -35,6 +36,7 @@
         <PackageReference Include="NetDaemon.Extensions.Scheduling" />
         <PackageReference Include="NetDaemon.Extensions.Logging" />
         <PackageReference Include="Microsoft.Extensions.Hosting" />
+        <PackageReference Include="Microsoft.Data.Sqlite" />
         <PackageReference Include="System.Reactive" />
     </ItemGroup>
 
