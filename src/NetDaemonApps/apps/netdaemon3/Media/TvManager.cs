@@ -74,13 +74,13 @@ public sealed class TvManager : ReactiveApp, IAsyncInitializable
             HandleActivityChangedAsync);
 
         SubscribeLogged(
-            _entities.BinarySensor.TvrummEprlOccupancy.StateChanges()
+            _entities.BinarySensor.TvrumSoffaEprlOccupancy.StateChanges()
                 .WhenStateIsFor(state => state.IsOff(), _config.RoomVacancyTimeout, _scheduler),
             _logger,
-            "turn off TV after room vacancy",
+            "turn off TV after the sofa is empty",
             _ =>
             {
-                _logger.LogInformation("TV room has been vacant; turning off the TV");
+                _logger.LogInformation("Nobody has been on the TV room sofa; turning off the TV");
                 _entities.Remote.Tvrummet.TurnOff();
             });
 
@@ -97,7 +97,6 @@ public sealed class TvManager : ReactiveApp, IAsyncInitializable
         switch (activity)
         {
             case "TV":
-            case "Film":
                 await HandleTvOnAsync().ConfigureAwait(false);
                 break;
             case "PowerOff":
@@ -139,7 +138,7 @@ public sealed class TvManager : ReactiveApp, IAsyncInitializable
         var actions = new Action[]
         {
             () => _entities.Light.TvrumBakgrundTv.TurnOff(0),
-            () => _entities.MediaPlayer.ShieldTv.TurnOff(),
+            () => _entities.MediaPlayer.TvNere2.TurnOff(),
         };
 
         await ExecuteSequenceAsync(actions, "shut down TV room").ConfigureAwait(false);
