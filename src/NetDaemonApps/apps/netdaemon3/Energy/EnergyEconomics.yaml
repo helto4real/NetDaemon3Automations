@@ -1,0 +1,15 @@
+# Prices from the E.ON invoice (öre per kWh, excluding VAT). Update the variable costs from each invoice.
+NetDaemonApps.EnergyEconomicsConfig:
+  SupplierVariableCostsOrePerKwh: 7.31
+  SupplierMarkupOrePerKwh: 4.00
+  GridTransferOrePerKwh: 21.04
+  EnergyTaxOrePerKwh: 36.00
+  VatRate: 0.25
+  # E.ON buys the surplus. Add any markup and the grid benefit (nätnytta) from the contract.
+  SellMarkupOrePerKwh: 0
+  GridBenefitOrePerKwh: 0
+  # PhaseSummed: the E.ON meter sums the phases, so export the summed grid power cannot see is not sold.
+  # Counters: bill the inverter's import and export counters as they are.
+  GridMetering: PhaseSummed
+  LedgerPath: /config/netdaemon-energy/energiekonomi.json
+  BackfillFrom: 2026-11-02

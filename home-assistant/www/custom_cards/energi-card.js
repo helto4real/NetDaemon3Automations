@@ -18,6 +18,7 @@ const defaults = {
   battery_charge_today: `${prefix}battery_charge_today`,
   battery_discharge_today: `${prefix}battery_discharge_today`,
   price: "sensor.nasta_billiga_elperiod",
+  economy: "sensor.energiekonomi",
   sun: "sun.sun",
   // Signs: battery_power > 0 means charging, grid_power > 0 means exporting.
   invert_battery: false,
@@ -42,6 +43,11 @@ const dateKey = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", mo
 const one = new Intl.NumberFormat("sv-SE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const whole = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 0 });
 const axis = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 1 });
+const two = new Intl.NumberFormat("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dayMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "UTC", day: "numeric", month: "short" });
+const monthName = new Intl.DateTimeFormat("sv-SE", { timeZone: "UTC", month: "short" });
+const periodKey = "energi-card.economy-period";
+const periodLabels = { day: "24 h", month: "Månad", year: "År" };
 
 const template = document.createElement("template");
 template.innerHTML = `
@@ -61,6 +67,11 @@ template.innerHTML = `
       --helto-info: #74c7ec;
       --helto-info-border: #3e6478;
       --helto-info-bg: #16303d;
+      --helto-danger: #f38ba8;
+      --helto-accent: #fab387;
+      --helto-accent-border: #93664a;
+      --helto-accent-gradient-start: #4f3a2a;
+      --helto-accent-gradient-end: #3d2d20;
       --helto-radius: 6px;
       --helto-radius-lg: 10px;
       --helto-shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
@@ -215,8 +226,59 @@ template.innerHTML = `
     .price .go { margin-inline-start: auto; color: var(--text-dim); display: inline-flex; }
     .price .go svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+    .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--helto-radius); background: var(--well); border: 1px solid var(--helto-border); }
+    .seg button {
+      height: 26px; padding-inline: 12px; border: 1px solid transparent; border-radius: 4px;
+      background: none; color: var(--text-dim); font: 600 12px/1 var(--helto-font-sans); cursor: pointer;
+      transition: color var(--helto-transition), background var(--helto-transition);
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button:focus-visible { outline: none; border-color: var(--helto-focus); box-shadow: var(--helto-focus-ring); }
+    .seg button[aria-selected="true"] {
+      color: var(--helto-accent); border-color: var(--helto-accent-border);
+      background: linear-gradient(var(--helto-accent-gradient-start), var(--helto-accent-gradient-end));
+    }
+    .hero { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 1px; border-radius: var(--helto-radius); overflow: hidden; background: var(--hairline); }
+    .hero > dl { padding: 12px 14px; background: var(--surface); }
+    .hero dt { font-size: 12px; color: var(--text-dim); }
+    .hero dd { font-size: 20px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .hero dd.big { font-size: 30px; line-height: 1.15; }
+    .hero .sub { font-size: 12px; font-weight: 400; color: var(--text-faint); }
+    .gain { color: var(--helto-ok); }
+    .cost { color: var(--helto-danger); }
+    .contrib { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 72px; align-items: center; gap: 10px 14px; margin-top: 18px; }
+    .contrib .name { font-size: 13px; }
+    .contrib .name small { display: block; font-size: 12px; color: var(--text-faint); }
+    .contrib .track { position: relative; height: 14px; }
+    .contrib .track::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: color-mix(in srgb, var(--text) 30%, transparent); }
+    .contrib .bar { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+    .contrib .value { justify-self: end; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .economy-chart { margin-top: 22px; }
+    svg.bars { height: clamp(160px, 22vw, 210px); cursor: default; }
+    .bars .net circle { fill: var(--home); stroke: var(--surface); stroke-width: 2; }
+    .bars .slot.hover rect { opacity: 0.8; }
+    details.model { margin-top: 18px; border-radius: var(--helto-radius); background: var(--well); border: 1px solid transparent; }
+    details.model:hover { border-color: var(--helto-border-strong); }
+    details.model summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 28px; padding: 12px 14px; cursor: pointer; list-style: none; }
+    details.model summary::-webkit-details-marker { display: none; }
+    details.model summary:focus-visible { outline: none; border-radius: var(--helto-radius); box-shadow: var(--helto-focus-ring); }
+    details.model summary dt { font-size: 12px; color: var(--text-dim); }
+    details.model summary dd { font-size: 16px; font-weight: 600; }
+    details.model summary dd .unit { font-size: 12px; font-weight: 400; color: var(--text-dim); }
+    details.model .go { margin-inline-start: auto; color: var(--text-dim); display: inline-flex; transition: transform var(--helto-transition); }
+    details.model[open] .go { transform: rotate(90deg); }
+    details.model .go svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .model table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .model td { padding: 6px 14px; border-top: 1px solid var(--hairline); }
+    .model td:last-child { text-align: right; }
+    .model tr.total td { font-weight: 600; }
+    .model .source { padding: 8px 14px 12px; font-size: 12px; color: var(--text-faint); }
+
     @media (max-width: 720px) {
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero > dl:first-child { grid-column: 1 / -1; }
+      .contrib { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 64px; column-gap: 10px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .routes path.active { opacity: 0.7; }
@@ -280,6 +342,52 @@ template.innerHTML = `
         <div class="tooltip" hidden><div class="time"></div><div class="rows"></div></div>
       </div>
     </div>
+    <div class="section economy-section" hidden>
+      <div class="chart-head">
+        <h2>Besparing</h2>
+        <div class="seg" role="tablist" aria-label="Period">
+          <button type="button" role="tab" data-period="day">24 h</button>
+          <button type="button" role="tab" data-period="month">Månad</button>
+          <button type="button" role="tab" data-period="year">År</button>
+        </div>
+      </div>
+      <div class="hero">
+        <dl><dt>Jämfört med utan sol och batteri</dt><dd class="big economy-net"></dd><dd class="sub economy-span"></dd></dl>
+        <dl><dt>Elkostnad</dt><dd class="economy-actual"></dd><dd class="sub">rörlig del, inkl. moms</dd></dl>
+        <dl><dt>Utan sol och batteri</dt><dd class="economy-without"></dd><dd class="sub">samma förbrukning</dd></dl>
+      </div>
+      <div class="contrib"></div>
+      <div class="economy-chart">
+        <div class="chart-head">
+          <h2 class="economy-chart-title"></h2>
+          <div class="legend">
+            <span><i class="swatch" style="background: var(--pv)"></i>Sol</span>
+            <span><i class="swatch" style="background: var(--battery)"></i>Batteri</span>
+            <span><i class="swatch" style="background: var(--text-faint)"></i>Egenförbrukning</span>
+            <span><i class="swatch" style="background: var(--home); border-radius: 50%"></i>Netto</span>
+          </div>
+        </div>
+        <div class="chart">
+          <svg class="plot bars" role="img"></svg>
+          <div class="tooltip" hidden><div class="time"></div><div class="rows"></div></div>
+        </div>
+      </div>
+      <dl class="stats battery-stats">
+        <div><dt>Laddat vid</dt><dd class="charge-price"></dd><dd class="sub">snittspot</dd></div>
+        <div><dt>Urladdat vid</dt><dd class="discharge-price"></dd><dd class="sub">snittspot</dd></div>
+        <div><dt>Verkningsgrad</dt><dd class="efficiency"></dd><dd class="sub efficiency-span">ut / in</dd></div>
+        <div><dt>Lönsamt från</dt><dd class="break-even"></dd><dd class="sub">vid den prisskillnaden</dd></div>
+      </dl>
+      <details class="model">
+        <summary>
+          <dl><dt>Köpt el nu</dt><dd class="buy-now"></dd></dl>
+          <dl><dt>Såld el nu</dt><dd class="sell-now"></dd></dl>
+          <span class="go"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+        </summary>
+        <table><tbody class="model-rows"></tbody></table>
+        <p class="source">Från E.ON-fakturan · fasta avgifter ingår inte</p>
+      </details>
+    </div>
     <div class="section price-section" hidden>
       <a class="price" tabindex="0" role="link">
         <dl><dt>Elpris nu</dt><dd class="price-now"></dd></dl>
@@ -337,6 +445,9 @@ class EnergiCard extends HTMLElement {
   #pinned = false;
   #resize;
   #timer;
+  #period = "month";
+  #economyState;
+  #barLayout;
 
   constructor() {
     super();
@@ -365,6 +476,25 @@ class EnergiCard extends HTMLElement {
       priceNow: pick(".price-now"),
       cheapLabel: pick(".cheap-label"),
       cheapWhen: pick(".cheap-when"),
+      economy: pick(".economy-section"),
+      periodButtons: [...root.querySelectorAll(".seg button")],
+      economyNet: pick(".economy-net"),
+      economySpan: pick(".economy-span"),
+      economyActual: pick(".economy-actual"),
+      economyWithout: pick(".economy-without"),
+      contrib: pick(".contrib"),
+      economyChart: pick(".economy-chart"),
+      economyChartTitle: pick(".economy-chart-title"),
+      bars: pick("svg.bars"),
+      barTooltip: pick(".economy-chart .tooltip"),
+      chargePrice: pick(".charge-price"),
+      dischargePrice: pick(".discharge-price"),
+      efficiency: pick(".efficiency"),
+      breakEven: pick(".break-even"),
+      efficiencySpan: pick(".efficiency-span"),
+      buyNow: pick(".buy-now"),
+      sellNow: pick(".sell-now"),
+      modelRows: pick(".model-rows"),
     };
 
     for (const [name, d] of Object.entries(routes)) {
@@ -393,6 +523,19 @@ class EnergiCard extends HTMLElement {
         this.#showCursor(-1);
       }
     });
+
+    try {
+      const saved = localStorage.getItem(periodKey);
+      if (Object.hasOwn(periodLabels, saved)) this.#period = saved;
+    } catch {
+      // Storage can be unavailable; the default period still works.
+    }
+    for (const button of this.#view.periodButtons) {
+      button.addEventListener("click", () => this.#selectPeriod(button.dataset.period));
+    }
+    this.#view.bars.addEventListener("pointermove", event => this.#hoverBar(event));
+    this.#view.bars.addEventListener("pointerdown", event => this.#hoverBar(event));
+    this.#view.bars.addEventListener("pointerleave", () => this.#showBar(-1));
 
     const navigate = () => {
       history.pushState(null, "", this.#config.price_path);
@@ -433,7 +576,10 @@ class EnergiCard extends HTMLElement {
 
   connectedCallback() {
     this.#timer = setInterval(() => this.#loadHistory(), 60 * 1000);
-    this.#resize = new ResizeObserver(() => this.#drawChart());
+    this.#resize = new ResizeObserver(() => {
+      this.#drawChart();
+      this.#renderEconomy(true);
+    });
     this.#resize.observe(this.#view.plot);
     this.#render();
   }
@@ -484,6 +630,7 @@ class EnergiCard extends HTMLElement {
     this.#renderStage(flows);
     this.#renderToday();
     this.#renderPrice();
+    this.#renderEconomy();
     this.#loadHistory();
   }
 
@@ -625,6 +772,297 @@ class EnergiCard extends HTMLElement {
       view.cheapLabel.textContent = "Nästa billiga period";
       view.cheapWhen.textContent = "ingen inom 24 h";
     }
+  }
+
+  #selectPeriod(period) {
+    if (!Object.hasOwn(periodLabels, period)) return;
+    this.#period = period;
+    try {
+      localStorage.setItem(periodKey, period);
+    } catch {
+      // Remembering the period is only a convenience.
+    }
+    this.#renderEconomy(true);
+  }
+
+  #renderEconomy(force = false) {
+    const view = this.#view;
+    const entity = this.#state("economy");
+    if (!force && entity === this.#economyState) return;
+    this.#economyState = entity;
+    const attributes = entity?.attributes;
+    view.economy.hidden = !attributes?.last_24h;
+    if (view.economy.hidden) return;
+
+    for (const button of view.periodButtons) {
+      button.setAttribute("aria-selected", String(button.dataset.period === this.#period));
+      button.tabIndex = button.dataset.period === this.#period ? 0 : -1;
+    }
+
+    const period = this.#economyPeriod(attributes);
+    const total = period.total;
+    view.economyNet.textContent = this.#money(total.net, true);
+    view.economyNet.className = `big economy-net ${total.net >= 0.5 ? "gain" : total.net <= -0.5 ? "cost" : ""}`;
+    view.economySpan.textContent = period.span;
+    view.economyActual.textContent = this.#money(total.actual);
+    view.economyWithout.textContent = this.#money(total.without);
+
+    const parts = [
+      ["Sol direkt", `${one.format(total.solar_kwh)} kWh egen solel`, total.solar, "var(--pv)"],
+      ["Batteri", `in ${one.format(total.charged_kwh)} / ut ${one.format(total.discharged_kwh)} kWh`, total.battery, "var(--battery)"],
+      ["Egenförbrukning", `växelriktare och förluster ${one.format(total.loss_kwh)} kWh`, total.system, "var(--text-faint)"],
+    ];
+    const largest = Math.max(1, ...parts.map(([, , value]) => Math.abs(value)));
+    view.contrib.replaceChildren(...parts.flatMap(([label, detail, value, color]) => {
+      const name = document.createElement("div");
+      name.className = "name";
+      const note = document.createElement("small");
+      note.textContent = detail;
+      name.append(label, note);
+      const track = document.createElement("div");
+      track.className = "track";
+      track.setAttribute("aria-hidden", "true");
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      const width = Math.abs(value) / largest * 50;
+      Object.assign(bar.style, { background: color, width: `${width}%`, left: value >= 0 ? "50%" : `${50 - width}%` });
+      track.append(bar);
+      const amount = document.createElement("div");
+      amount.className = `value ${value >= 0.5 ? "gain" : value <= -0.5 ? "cost" : ""}`;
+      amount.textContent = this.#money(value, true);
+      return [name, track, amount];
+    }));
+
+    const tariff = attributes.tariff ?? {};
+    const adders = ((tariff.supplier_variable_costs_ore ?? 0) + (tariff.supplier_markup_ore ?? 0) +
+      (tariff.grid_transfer_ore ?? 0) + (tariff.energy_tax_ore ?? 0)) / 100;
+    const vat = tariff.vat_rate ?? 0;
+    const enough = total.charged_kwh >= 0.5 && total.discharged_kwh >= 0.5;
+    const chargeSpot = total.charged_kwh >= 0.5 ? total.charge_spot / total.charged_kwh : undefined;
+    const dischargeSpot = total.discharged_kwh >= 0.5 ? total.discharge_spot / total.discharged_kwh : undefined;
+    const ore = value => (value === undefined ? ["–"] : [one.format(value * 100), this.#unit(" öre")]);
+    view.chargePrice.replaceChildren(...ore(chargeSpot));
+    view.dischargePrice.replaceChildren(...ore(dischargeSpot));
+    // Energy still stored at the end of a window counts as lost, so measure over a long window.
+    const efficiency = this.#efficiency(attributes);
+    view.efficiency.replaceChildren(...(efficiency.charged >= 0.5
+      ? [whole.format(efficiency.discharged / efficiency.charged * 100), this.#unit(" %")]
+      : ["–"]));
+    view.efficiencySpan.textContent = `ut / in · ${efficiency.span}`;
+    view.breakEven.replaceChildren(...(enough
+      ? [whole.format((chargeSpot + adders) / (dischargeSpot + adders) * 100), this.#unit(" %")]
+      : ["–"]));
+
+    const spot = attributes.spot_now;
+    const perKwh = value => (Number.isFinite(value) ? [two.format(value), this.#unit(" kr/kWh")] : ["–"]);
+    view.buyNow.replaceChildren(...perKwh(attributes.buy_price_now));
+    view.sellNow.replaceChildren(...perKwh(attributes.sell_price_now));
+    const rows = [
+      ["Spotpris SE2 nu", Number.isFinite(spot) ? spot * 100 : undefined],
+      ["Rörliga kostnader", tariff.supplier_variable_costs_ore],
+      ["Fast påslag", tariff.supplier_markup_ore],
+      ["Elöverföring", tariff.grid_transfer_ore],
+      ["Energiskatt", tariff.energy_tax_ore],
+      [`Moms ${whole.format(vat * 100)} %`, Number.isFinite(spot) ? (spot + adders) * vat * 100 : undefined],
+      ["Per köpt kWh", Number.isFinite(attributes.buy_price_now) ? attributes.buy_price_now * 100 : undefined, true],
+      ["Per såld kWh", Number.isFinite(attributes.sell_price_now) ? attributes.sell_price_now * 100 : undefined, true],
+    ];
+    view.modelRows.replaceChildren(...rows.map(([label, value, strong]) => {
+      const row = document.createElement("tr");
+      if (strong) row.className = "total";
+      const name = document.createElement("td");
+      name.textContent = label;
+      const amount = document.createElement("td");
+      amount.textContent = Number.isFinite(value) ? `${two.format(value)} öre` : "–";
+      row.append(name, amount);
+      return row;
+    }));
+
+    view.economyChart.hidden = !period.slots;
+    if (period.slots) this.#drawBars(period);
+  }
+
+  #efficiency(attributes) {
+    if (this.#period === "year") {
+      const year = dateKey.format(Date.now()).slice(0, 4);
+      const total = this.#sum((attributes.months ?? []).filter(month => month.month.startsWith(year)));
+      return { charged: total.charged_kwh, discharged: total.discharged_kwh, span: "i år" };
+    }
+
+    const days = (attributes.days ?? []).slice(-30);
+    const total = this.#sum(days);
+    return {
+      charged: total.charged_kwh,
+      discharged: total.discharged_kwh,
+      span: days.length === 1 ? "1 dygn" : `${days.length} dygn`,
+    };
+  }
+
+  #economyPeriod(attributes) {
+    const today = dateKey.format(Date.now());
+    const first = attributes.recorded_from ?? today;
+    const dayLabel = date => dayMonth.format(Date.parse(`${date}T00:00:00Z`)).replace(".", "");
+    if (this.#period === "day") {
+      return { total: this.#sum([attributes.last_24h]), span: "senaste 24 h" };
+    }
+
+    if (this.#period === "month") {
+      const month = today.slice(0, 7);
+      const days = (attributes.days ?? []).filter(day => day.date.startsWith(month));
+      const [year, monthNumber] = month.split("-").map(Number);
+      const length = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      const start = days[0]?.date ?? today;
+      return {
+        total: this.#sum(days),
+        span: start === today ? dayLabel(today) : `${Number(start.slice(8))}–${dayLabel(today)}`,
+        title: "Per dag",
+        slots: Array.from({ length }, (_, index) => {
+          const date = `${month}-${String(index + 1).padStart(2, "0")}`;
+          return { label: dayLabel(date), axis: index === 0 || (index + 1) % 5 === 0 ? String(index + 1) : "", entry: days.find(day => day.date === date) };
+        }),
+      };
+    }
+
+    const year = today.slice(0, 4);
+    const months = (attributes.months ?? []).filter(month => month.month.startsWith(year));
+    return {
+      total: this.#sum(months),
+      span: first.startsWith(year) ? `sedan ${dayLabel(first)}` : year,
+      title: "Per månad",
+      slots: Array.from({ length: 12 }, (_, index) => {
+        const key = `${year}-${String(index + 1).padStart(2, "0")}`;
+        const label = monthName.format(Date.parse(`${key}-01T00:00:00Z`)).replace(".", "");
+        return { label: `${label} ${year}`, axis: label, entry: months.find(month => month.month === key) };
+      }),
+    };
+  }
+
+  #sum(entries) {
+    const keys = ["net", "solar", "battery", "system", "actual", "without", "solar_kwh", "charged_kwh", "discharged_kwh", "loss_kwh", "charge_spot", "discharge_spot"];
+    return Object.fromEntries(keys.map(key => [key, entries.reduce((sum, entry) => sum + (Number(entry?.[key]) || 0), 0)]));
+  }
+
+  #money(value, signed = false) {
+    const magnitude = Math.abs(value);
+    const text = `${(magnitude < 10 ? one : whole).format(magnitude)} kr`;
+    if (!signed || magnitude < 0.05) return text;
+    return `${value > 0 ? "+" : "−"}${text}`;
+  }
+
+  #drawBars(period) {
+    const view = this.#view;
+    const plot = view.bars;
+    view.economyChartTitle.textContent = period.title;
+    const width = plot.clientWidth;
+    const height = plot.clientHeight;
+    if (!width || !height) return;
+
+    const parts = [["solar", "var(--pv)"], ["battery", "var(--battery)"], ["system", "var(--text-faint)"]];
+    const stacks = period.slots.map(slot => {
+      let up = 0;
+      let down = 0;
+      const pieces = slot.entry ? parts.map(([key, color]) => {
+        const value = Number(slot.entry[key]) || 0;
+        const from = value >= 0 ? up : down;
+        if (value >= 0) up += value; else down += value;
+        return { from, to: from + value, color };
+      }).filter(piece => Math.abs(piece.to - piece.from) >= 0.005) : [];
+      return { pieces, up, down, net: slot.entry ? Number(slot.entry.net) || 0 : undefined };
+    });
+    const ticks = niceTicks(Math.min(0, ...stacks.map(stack => stack.down)), Math.max(1, ...stacks.map(stack => stack.up)));
+    const low = ticks[0];
+    const high = ticks.at(-1);
+    const compact = width < 520;
+    const margin = { top: 18, right: 4, bottom: 24, left: compact ? 30 : 38 };
+    const innerWidth = width - margin.left - margin.right;
+    const innerHeight = height - margin.top - margin.bottom;
+    const y = value => margin.top + (high - value) / (high - low) * innerHeight;
+    const slotWidth = innerWidth / period.slots.length;
+    const barWidth = Math.max(3, Math.min(28, slotWidth * 0.64));
+
+    plot.replaceChildren();
+    plot.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    const grid = svg("g", { class: "grid-lines" }, plot);
+    const labels = svg("g", { class: "axis" }, plot);
+    for (const value of ticks) {
+      const position = Math.round(y(value)) + 0.5;
+      svg("line", { class: value === 0 ? "zero" : "", x1: margin.left, x2: width - margin.right, y1: position, y2: position }, grid);
+      const label = svg("text", { x: margin.left - 8, y: position, "text-anchor": "end", "dominant-baseline": "middle" }, labels);
+      label.textContent = axis.format(value);
+    }
+    const unit = svg("text", { x: margin.left - 8, y: 0, "text-anchor": "end", "dominant-baseline": "hanging" }, labels);
+    unit.textContent = "kr";
+
+    const bars = svg("g", {}, plot);
+    const nets = svg("g", { class: "net" }, plot);
+    period.slots.forEach((slot, index) => {
+      const center = margin.left + (index + 0.5) * slotWidth;
+      const group = svg("g", { class: "slot" }, bars);
+      for (const piece of stacks[index].pieces) {
+        const top = y(Math.max(piece.from, piece.to));
+        svg("rect", {
+          x: center - barWidth / 2, width: barWidth, y: top,
+          height: Math.max(1, Math.abs(y(piece.from) - y(piece.to)) - 1), rx: 1.5, style: `fill: ${piece.color}`,
+        }, group);
+      }
+      if (stacks[index].net !== undefined) svg("circle", { cx: center, cy: y(stacks[index].net), r: compact ? 3 : 3.5 }, nets);
+      if (slot.axis && (!compact || period.slots.length > 12 || index % 2 === 0)) {
+        const label = svg("text", { x: center, y: height - 6, "text-anchor": "middle" }, labels);
+        label.textContent = slot.axis;
+      }
+    });
+
+    this.#barLayout = { period, stacks, margin, width, slotWidth, top: margin.top, y };
+    plot.setAttribute("aria-label", `${period.title}: ${period.slots.filter(slot => slot.entry)
+      .map(slot => `${slot.label} ${this.#money(Number(slot.entry.net) || 0, true)}`).join(", ")}`);
+    this.#showBar(-1);
+  }
+
+  #hoverBar(event) {
+    const layout = this.#barLayout;
+    if (!layout) return;
+    const bounds = this.#view.bars.getBoundingClientRect();
+    const offset = (event.clientX - bounds.left) * (layout.width / bounds.width);
+    const index = Math.floor((offset - layout.margin.left) / layout.slotWidth);
+    this.#showBar(index >= 0 && index < layout.period.slots.length && layout.period.slots[index].entry ? index : -1);
+  }
+
+  #showBar(index) {
+    const view = this.#view;
+    const layout = this.#barLayout;
+    view.bars.querySelectorAll(".slot.hover").forEach(slot => slot.classList.remove("hover"));
+    if (index < 0 || !layout) {
+      view.barTooltip.hidden = true;
+      return;
+    }
+    const slot = layout.period.slots[index];
+    view.bars.querySelectorAll(".slot")[index]?.classList.add("hover");
+    const [title, rows] = view.barTooltip.children;
+    title.textContent = slot.label;
+    rows.replaceChildren(...[
+      ["var(--pv)", "Sol", slot.entry.solar],
+      ["var(--battery)", "Batteri", slot.entry.battery],
+      ["var(--text-faint)", "Egenförbrukning", slot.entry.system],
+      ["var(--home)", "Netto", slot.entry.net],
+    ].map(([color, label, value]) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const key = document.createElement("i");
+      key.style.background = color;
+      const name = document.createElement("span");
+      name.textContent = label;
+      const amount = document.createElement("b");
+      amount.textContent = this.#money(Number(value) || 0, true);
+      row.append(key, name, amount);
+      return row;
+    }));
+    view.barTooltip.hidden = false;
+    const bounds = view.bars.getBoundingClientRect();
+    const scale = bounds.width / layout.width || 1;
+    const center = (layout.margin.left + (index + 0.5) * layout.slotWidth) * scale;
+    const tipWidth = view.barTooltip.offsetWidth;
+    const left = center + 14 + tipWidth > bounds.width ? center - 14 - tipWidth : center + 14;
+    view.barTooltip.style.transform = `translate(${Math.max(0, left)}px, ${layout.top * scale}px)`;
   }
 
   async #loadHistory() {

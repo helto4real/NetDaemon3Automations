@@ -19,6 +19,7 @@ public sealed class AppConfigurationTests
     [InlineData(typeof(PrinterConfig))]
     [InlineData(typeof(CalendarAnnouncementConfig))]
     [InlineData(typeof(ElectricityPriceTipsConfig))]
+    [InlineData(typeof(EnergyEconomicsConfig))]
     [InlineData(typeof(EventStreamWatchdogConfig))]
     [InlineData(typeof(GlobalConfig))]
     [InlineData(typeof(LightsConfiguration))]
@@ -61,6 +62,51 @@ public sealed class AppConfigurationTests
         office.JarvisMuteSwitch.EntityId.Should().Be("switch.jarvis_tysta");
         electricity.MinimumWindow.Should().Be(TimeSpan.FromHours(2));
         electricity.LowPriceSekPerKwh.Should().Be(0.30m);
+    }
+
+    [Fact]
+    public void EnergyEconomicsConfig_ShouldBindInvoiceTariff_WhenResolvedThroughNetDaemon()
+    {
+        using var configuration = LoadConfiguration();
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddNetDaemonAppModel()
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+
+        var economy = scope.ServiceProvider.GetRequiredService<IAppConfig<EnergyEconomicsConfig>>().Value;
+
+        economy.Tariff.BuyPrice(0.365m).Should().Be(1.310625m);
+        economy.BackfillFrom.Should().Be(new DateOnly(2026, 11, 2));
+        economy.GridMetering.Should().Be(GridMetering.PhaseSummed);
+        economy.LedgerPath.Should().Be("/config/netdaemon-energy/energiekonomi.json");
+    }
+
+    [Fact]
+    public void EnergyEconomicsApp_ShouldActivate_WithNetDaemonRegistrations()
+    {
+        using var configuration = LoadConfiguration();
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddSingleton(Substitute.For<IHaContext>())
+            .AddSingleton(Substitute.For<IHomeAssistantRunner>())
+            .AddSingleton<IScheduler>(new TestScheduler())
+            .AddNetDaemonAppModel()
+            .AddHomeAssistantGenerated()
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+
+        using var app = ActivatorUtilities.CreateInstance<EnergyEconomicsApp>(scope.ServiceProvider);
+    }
+
+    [Fact]
+    public void EnergyEconomicsConfig_ShouldFailClearly_WhenLedgerPathIsRelative()
+    {
+        var config = new EnergyEconomicsConfig { LedgerPath = "energiekonomi.json" };
+
+        config.Invoking(value => value.Validate()).Should().Throw<ArgumentException>().WithParameterName("LedgerPath");
     }
 
     [Fact]
