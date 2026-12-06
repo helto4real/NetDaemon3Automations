@@ -1,0 +1,18 @@
+# Christmas lights follow the room light group in the same Home Assistant area.
+# Each year: give the plug the label "julbelysning" and the right area in the HA UI. No YAML needed.
+NetDaemonApps.ChristmasLightsConfiguration:
+  SeasonSwitch: input_boolean.julsasong
+  HouseModeSelect: input_select.house_mode_select
+  Label: julbelysning
+  AutomaticSeason: true
+  SeasonCheckTime: 00:05:00
+  RoomGroups:
+    - light.vardagsrum
+    - light.hall
+    - light.kok
+    - light.tomas_rum
+    - light.elins_rum
+    - light.sallys_rum
+    - light.farstukvisten
+    - light.tvrummet
+    - light.sovrum

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Reactive.Concurrency;
 using FluentAssertions;
 using HomeAssistantGenerated;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Reactive.Testing;
 using NetDaemon.AppModel;
 using NetDaemon.Client;
+using NetDaemon.Extensions.Scheduler;
 using NetDaemon.Extensions.Tts;
 using NetDaemon.HassModel;
 using NSubstitute;
@@ -18,6 +20,7 @@ public sealed class AppConfigurationTests
     [Theory]
     [InlineData(typeof(PrinterConfig))]
     [InlineData(typeof(CalendarAnnouncementConfig))]
+    [InlineData(typeof(ChristmasLightsConfiguration))]
     [InlineData(typeof(ElectricityPriceTipsConfig))]
     [InlineData(typeof(EnergyEconomicsConfig))]
     [InlineData(typeof(EventStreamWatchdogConfig))]
@@ -126,6 +129,31 @@ public sealed class AppConfigurationTests
         using var scope = services.CreateScope();
 
         using var app = ActivatorUtilities.CreateInstance<ElectricityPriceTipsApp>(scope.ServiceProvider);
+    }
+
+    [Fact]
+    public void ChristmasLightManager_ShouldActivate_WithNetDaemonRegistrations()
+    {
+        using var configuration = LoadConfiguration();
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddSingleton(Substitute.For<IHaContext>())
+            .AddSingleton(Substitute.For<IHaRegistry>())
+            .AddSingleton(Substitute.For<INetDaemonScheduler>())
+            .AddSingleton(TimeProvider.System)
+            .AddNetDaemonAppModel()
+            .AddHomeAssistantGenerated()
+            .AddChristmasLights()
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+
+        var christmas = scope.ServiceProvider.GetRequiredService<IAppConfig<ChristmasLightsConfiguration>>().Value;
+        christmas.SeasonSwitch.EntityId.Should().Be("input_boolean.julsasong");
+        christmas.Label.Should().Be("julbelysning");
+        christmas.RoomGroups.Select(group => group.EntityId).Should().Contain("light.tvrummet");
+
+        using var app = ActivatorUtilities.CreateInstance<ChristmasLightManager>(scope.ServiceProvider);
     }
 
     private static ConfigurationManager LoadConfiguration()

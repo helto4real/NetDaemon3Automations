@@ -22,6 +22,7 @@ try
                 .AddNetDaemonScheduler()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<ICommandSequencer, CommandSequencer>()
+                .AddChristmasLights()
                 .AddHomeAssistantGenerated()
         )
         .Build()
