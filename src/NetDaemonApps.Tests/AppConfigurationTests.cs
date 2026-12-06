@@ -62,7 +62,7 @@ public sealed class AppConfigurationTests
         welcome.HallwayMediaPlayer.EntityId.Should().Be("media_player.vardagsrum");
         welcome.DoorSensor.EntityId.Should().Be("binary_sensor.hall_dorr_sensor_contact");
         welcome.Greetings.Should().HaveCount(20);
-        office.JarvisMuteSwitch.EntityId.Should().Be("switch.jarvis_tysta");
+        office.BlindsMqttDevice.Should().Be("tomas_rum_knapp_rullgardin");
         electricity.MinimumWindow.Should().Be(TimeSpan.FromHours(2));
         electricity.LowPriceSekPerKwh.Should().Be(0.30m);
     }

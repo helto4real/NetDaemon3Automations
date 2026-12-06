@@ -4,8 +4,6 @@ namespace NetDaemonApps;
 
 public sealed class TomasOfficeConfig
 {
-    public SwitchEntity JarvisMuteSwitch { get; init; } = null!;
-
     public string BlindsMqttDevice { get; init; } = "tomas_rum_knapp_rullgardin";
 
     public TimeSpan KeyLightAbsenceTimeout { get; init; } = TimeSpan.FromMinutes(20);
@@ -39,8 +37,6 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
         _logger = logger;
         _config = config.Value;
 
-        ArgumentNullException.ThrowIfNull(_config.JarvisMuteSwitch);
-        ArgumentException.ThrowIfNullOrWhiteSpace(_config.JarvisMuteSwitch.EntityId);
         ArgumentException.ThrowIfNullOrWhiteSpace(_config.BlindsMqttDevice);
         ConfigurationValidation.Positive(
             _config.KeyLightAbsenceTimeout,
@@ -66,7 +62,6 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
 
     public Task InitializeAsync(CancellationToken cancellationToken) => InitializeOnce(() =>
     {
-        InitializeJarvisSchedule();
         InitializeBlinds();
         InitializeDeskLights();
         InitializeKeyLight();
@@ -74,12 +69,6 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
         InitializeWardrobeLight();
 
     }, cancellationToken);
-
-    private void InitializeJarvisSchedule()
-    {
-        Track(_scheduler.ScheduleCron("0 8 * * 1-5", () => _config.JarvisMuteSwitch.TurnOn()));
-        Track(_scheduler.ScheduleCron("30 16 * * 1-5", () => _config.JarvisMuteSwitch.TurnOff()));
-    }
 
     private void InitializeBlinds()
     {
