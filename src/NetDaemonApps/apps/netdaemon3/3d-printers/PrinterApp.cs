@@ -128,7 +128,7 @@ public sealed class PrinterApp : ReactiveApp, IAsyncInitializable
                     _config.AnnouncementMediaPlayer,
                     "Fukt i filamentboxen är för hög",
                     _config.TextToSpeechEngine);
-                _services.Notify.MobileAppSmG986b(
+                _services.Notify.MobileAppSmS921b(
                     "Fukt i filamentboxen är för hög",
                     "Varning! Filamentboxen har för hög fuktighet");
                 _services.PersistentNotification.Dismiss(HumidityNotificationId);
