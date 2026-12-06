@@ -114,7 +114,6 @@ public sealed class PrinterApp : ReactiveApp, IAsyncInitializable
     {
         SubscribeLogged(
             _entities.Sensor.TomasRumFilamentBoxTempHumidity.StateChanges()
-                .Where(change => change.Old?.State <= _config.MaximumFilamentHumidity)
                 .WhenStateIsFor(
                     state => state?.State > _config.MaximumFilamentHumidity,
                     _config.HumidityAlertDelay,
