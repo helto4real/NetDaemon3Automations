@@ -1,4 +1,5 @@
 NetDaemonApps.TvConfig:
+  SofaOccupancy: binary_sensor.tvrumm_eprl_occupancy
   RoomVacancyTimeout: 00:20:00
   TelevisionOffDebounce: 00:00:10
   CommandDelay: 00:00:00.200

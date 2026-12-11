@@ -54,6 +54,7 @@ public sealed class AppConfigurationTests
         var lights = scope.ServiceProvider.GetRequiredService<IAppConfig<LightsConfiguration>>().Value;
         var welcome = scope.ServiceProvider.GetRequiredService<IAppConfig<WelcomeConfig>>().Value;
         var office = scope.ServiceProvider.GetRequiredService<IAppConfig<TomasOfficeConfig>>().Value;
+        var tv = scope.ServiceProvider.GetRequiredService<IAppConfig<TvConfig>>().Value;
         var electricity = scope.ServiceProvider.GetRequiredService<IAppConfig<ElectricityPriceTipsConfig>>().Value;
 
         lights.LivingRoomPirs.Should().HaveCount(2);
@@ -65,6 +66,7 @@ public sealed class AppConfigurationTests
         office.BlindsMqttDevice.Should().Be("tomas_rum_knapp_rullgardin");
         office.RoomOccupancy.EntityId.Should().Be("binary_sensor.tomas_rum_eprl_occupancy");
         office.DeskOccupancy.EntityId.Should().Be("binary_sensor.tomas_rum_eprl_zone_1_occupancy");
+        tv.SofaOccupancy.EntityId.Should().Be("binary_sensor.tvrumm_eprl_occupancy");
         electricity.MinimumWindow.Should().Be(TimeSpan.FromHours(2));
         electricity.LowPriceSekPerKwh.Should().Be(0.30m);
     }

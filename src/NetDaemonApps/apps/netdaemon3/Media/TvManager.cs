@@ -4,6 +4,9 @@ namespace NetDaemonApps;
 
 public sealed class TvConfig
 {
+    /// <summary>Presence in the sofa zone of the TV room sensor.</summary>
+    public BinarySensorEntity SofaOccupancy { get; init; } = null!;
+
     public TimeSpan RoomVacancyTimeout { get; init; } = TimeSpan.FromMinutes(20);
 
     public TimeSpan TelevisionOffDebounce { get; init; } = TimeSpan.FromSeconds(10);
@@ -37,6 +40,7 @@ public sealed class TvManager : ReactiveApp, IAsyncInitializable
         _commandSequencer = commandSequencer;
         _config = config.Value;
 
+        ArgumentNullException.ThrowIfNull(_config.SofaOccupancy);
         ConfigurationValidation.Positive(_config.RoomVacancyTimeout, nameof(TvConfig.RoomVacancyTimeout));
         ConfigurationValidation.NonNegative(
             _config.TelevisionOffDebounce,
@@ -74,7 +78,7 @@ public sealed class TvManager : ReactiveApp, IAsyncInitializable
             HandleActivityChangedAsync);
 
         SubscribeLogged(
-            _entities.BinarySensor.TvrumSoffaEprlOccupancy.StateChanges()
+            _config.SofaOccupancy.StateChanges()
                 .WhenStateIsFor(state => state.IsOff(), _config.RoomVacancyTimeout, _scheduler),
             _logger,
             "turn off TV after the sofa is empty",

@@ -143,7 +143,11 @@ public sealed class CriticalAutomationBehaviorTests
             Substitute.For<ILogger<TvManager>>(),
             context.Scheduler,
             new CommandSequencer(TimeProvider.System),
-            new FakeAppConfig<TvConfig>(new TvConfig { CommandDelay = TimeSpan.Zero }));
+            new FakeAppConfig<TvConfig>(new TvConfig
+            {
+                SofaOccupancy = new BinarySensorEntity(context.HaContext, "binary_sensor.tvrumm_eprl_occupancy"),
+                CommandDelay = TimeSpan.Zero,
+            }));
         await app.InitializeAsync(CancellationToken.None);
 
         context.ChangeStateFor("remote.tvrummet")
