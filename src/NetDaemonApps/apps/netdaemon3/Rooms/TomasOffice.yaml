@@ -1,2 +1,4 @@
 NetDaemonApps.TomasOfficeConfig:
   BlindsMqttDevice: tomas_rum_knapp_rullgardin
+  RoomOccupancy: binary_sensor.tomas_rum_eprl_occupancy
+  DeskOccupancy: binary_sensor.tomas_rum_eprl_zone_1_occupancy

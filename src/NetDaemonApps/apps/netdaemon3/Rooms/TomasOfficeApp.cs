@@ -6,6 +6,12 @@ public sealed class TomasOfficeConfig
 {
     public string BlindsMqttDevice { get; init; } = "tomas_rum_knapp_rullgardin";
 
+    /// <summary>Whole-room presence; anyone detected anywhere in the office.</summary>
+    public BinarySensorEntity RoomOccupancy { get; init; } = null!;
+
+    /// <summary>Presence in the desk zone of the room sensor.</summary>
+    public BinarySensorEntity DeskOccupancy { get; init; } = null!;
+
     public TimeSpan KeyLightAbsenceTimeout { get; init; } = TimeSpan.FromMinutes(20);
 
     public TimeSpan WardrobeDoorDebounce { get; init; } = TimeSpan.FromSeconds(1);
@@ -38,6 +44,8 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
         _config = config.Value;
 
         ArgumentException.ThrowIfNullOrWhiteSpace(_config.BlindsMqttDevice);
+        ArgumentNullException.ThrowIfNull(_config.RoomOccupancy);
+        ArgumentNullException.ThrowIfNull(_config.DeskOccupancy);
         ConfigurationValidation.Positive(
             _config.KeyLightAbsenceTimeout,
             nameof(TomasOfficeConfig.KeyLightAbsenceTimeout));
@@ -57,8 +65,7 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
     private bool IsEvening => _entities.InputSelect.HouseModeSelect.State == HouseModeCodec.Evening;
 
     private bool SomeoneIsInRoom =>
-        _entities.BinarySensor.TomasRumEprlZone1Occupancy.IsOn() ||
-        _entities.BinarySensor.TomasRumEprlZone2Occupancy.IsOn();
+        new OfficePresence(_config.RoomOccupancy.IsOn(), _config.DeskOccupancy.IsOn()).Occupied;
 
     public Task InitializeAsync(CancellationToken cancellationToken) => InitializeOnce(() =>
     {
@@ -93,17 +100,17 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
     private void InitializeDeskLights()
     {
         SubscribeLogged(
-            PresenceChanges().Where(state => state.Zone1On || state.Zone2On),
+            PresenceChanges().Where(state => state.Occupied),
             _logger,
             "update office desk light",
             state =>
             {
-                var color = state.Zone2On ? DeskSceneColors.AtDesk : DeskSceneColors.NotAtDesk;
+                var color = state.AtDesk ? DeskSceneColors.AtDesk : DeskSceneColors.NotAtDesk;
                 _entities.Light.TomasRumLedSkrivbord.TurnOn(rgbColor: color);
             });
 
         SubscribeLogged(
-            PresenceChanges().Where(state => !state.Zone1On && !state.Zone2On),
+            PresenceChanges().Where(state => !state.Occupied),
             _logger,
             "turn off office desk light",
             _ => _entities.Light.TomasRumLedSkrivbord.TurnOff());
@@ -112,14 +119,14 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
     private void InitializeKeyLight()
     {
         SubscribeLogged(
-            _entities.BinarySensor.TomasRumEprlZone2Occupancy.StateChanges()
+            _config.DeskOccupancy.StateChanges()
                 .Where(change => change.New.IsOn() && _entities.Light.ElgatoKeyLight.IsOff()),
             _logger,
             "turn on office key light",
             _ => _entities.Light.ElgatoKeyLight.TurnOn(brightnessPct: 6, colorTempKelvin: 4800));
 
         SubscribeLogged(
-            _entities.BinarySensor.TomasRumEprlZone2Occupancy.StateChanges()
+            _config.DeskOccupancy.StateChanges()
                 .WhenStateIsFor(
                     state => state.IsOff() && _entities.Light.ElgatoKeyLight.IsOn(),
                     _config.KeyLightAbsenceTimeout,
@@ -148,7 +155,7 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
         SubscribeLogged(
             PresenceChanges().Where(state =>
                 (IsNight || !IsNight && !IsEvening && _entities.Cover.TomasRumRullgardin.State == HomeAssistantStates.Closed) &&
-                (state.Zone1On || state.Zone2On)),
+                state.Occupied),
             _logger,
             "turn on office ambient light from presence",
             _ => TurnOnAmbientLight());
@@ -156,7 +163,7 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
         SubscribeLogged(
             PresenceChanges().Where(state =>
                 (IsNight || !IsNight && !IsEvening && _entities.Cover.TomasRumRullgardin.State == HomeAssistantStates.Closed) &&
-                !state.Zone1On && !state.Zone2On),
+                !state.Occupied),
             _logger,
             "turn off office ambient light from presence",
             _ => TurnOffAmbientLight());
@@ -193,11 +200,13 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
             _ => _entities.Light.TomasRumLedlampaGarderob.TurnOff());
     }
 
-    private IObservable<(bool Zone1On, bool Zone2On)> PresenceChanges() =>
-        _entities.BinarySensor.TomasRumEprlZone1Occupancy.StateChanges()
-            .CombineLatest(
-                _entities.BinarySensor.TomasRumEprlZone2Occupancy.StateChanges(),
-                (zone1, zone2) => (zone1.New.IsOn(), zone2.New.IsOn()));
+    // Merge rather than CombineLatest: CombineLatest stays silent until both sensors have changed
+    // since start, so an idle or empty zone would block every presence-driven light.
+    private IObservable<OfficePresence> PresenceChanges() =>
+        _config.RoomOccupancy.StateChanges()
+            .Select(change => new OfficePresence(change.New.IsOn(), _config.DeskOccupancy.IsOn()))
+            .Merge(_config.DeskOccupancy.StateChanges()
+                .Select(change => new OfficePresence(_config.RoomOccupancy.IsOn(), change.New.IsOn())));
 
     private void TurnOnAmbientLight()
     {
@@ -213,6 +222,11 @@ public sealed class TomasOfficeApp : ReactiveApp, IAsyncInitializable
         _entities.Light.TomasRum.TurnOff();
         _entities.Light.TomasRumLedBokhylla.TurnOff();
     }
+}
+
+internal readonly record struct OfficePresence(bool RoomOn, bool AtDesk)
+{
+    public bool Occupied => RoomOn || AtDesk;
 }
 
 public static class DeskSceneColors

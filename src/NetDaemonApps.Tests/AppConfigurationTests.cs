@@ -63,6 +63,8 @@ public sealed class AppConfigurationTests
         welcome.DoorSensor.EntityId.Should().Be("binary_sensor.hall_dorr_sensor_contact");
         welcome.Greetings.Should().HaveCount(20);
         office.BlindsMqttDevice.Should().Be("tomas_rum_knapp_rullgardin");
+        office.RoomOccupancy.EntityId.Should().Be("binary_sensor.tomas_rum_eprl_occupancy");
+        office.DeskOccupancy.EntityId.Should().Be("binary_sensor.tomas_rum_eprl_zone_1_occupancy");
         electricity.MinimumWindow.Should().Be(TimeSpan.FromHours(2));
         electricity.LowPriceSekPerKwh.Should().Be(0.30m);
     }
